@@ -1,0 +1,9 @@
+2026-05-01 10:00:01 INFO Server started
+2026-05-01 10:01:15 INFO User login success
+2026-05-01 10:03:20 ERROR Database connection failed
+2026-05-01 10:04:55 WARNING High memory usage
+2026-05-01 10:06:12 INFO Request completed
+2026-05-01 10:07:30 ERROR Unauthorized access detected
+2026-05-01 10:08:15 INFO API response successful
+2026-05-01 10:09:00 WARNING CPU usage increased
+2026-05-01 10:10:11 ERROR Payment service failed

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gen-AI AIOps Platform</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+<div class="container-fluid main-container">
+
+    <div class="header text-center">
+        <h1>🤖 Gen-AI AIOps Monitoring Platform</h1>
+        <p>Intelligent Incident Detection and Log Analytics System</p>
+    </div>
+
+    <div class="upload-box">
+        <form action="/analyze" method="POST" enctype="multipart/form-data">
+            <input type="file" class="form-control" name="logfile" accept=".log,.txt" required>
+            <br>
+            <button type="submit" class="btn btn-primary w-100">Analyze Production Logs</button>
+        </form>
+
+        <div class="live-monitor mt-3">
+            <div><span id="liveDot" class="live-dot"></span><strong>Live Log Monitoring</strong></div>
+            <small id="liveStatus">Watching {{ source_file|default('active.log') }} every {{ poll_interval|default(1) }} second</small>
+        </div>
+
+        <a href="/incidents" class="btn btn-danger w-100 mt-3">🚨 Incident Management</a>
+        <button
+    id="demoButton"
+    class="btn btn-outline-light w-100 mt-2"
+    onclick="toggleDemoMode()"
+>
+    ▶️ Start Demo / Simulation
+</button>
+
+<div
+    id="demoStatus"
+    class="text-center mt-2"
+>
+    Demo mode is OFF
+</div>
+    </div>
+
+    <!-- LIVE ARCHITECTURE -->
+    <div class="architecture-section mt-5">
+        <div class="section-heading-row">
+            <div>
+                <h2>⚙️ AIOps System Architecture</h2>
+                <p class="section-subtitle">The architecture reacts to the currently uploaded log stream.</p>
+            </div>
+            <div class="architecture-live-badge"><span id="architecturePulse" class="architecture-pulse"></span><span id="architectureStatus">Waiting for logs</span></div>
+        </div>
+
+        <div class="architecture-flow" id="architectureFlow">
+            <div class="architecture-box clickable-module" data-module="logs" onclick="openModule('logs')">
+                <span>📄</span>
+                <h4>Production Logs</h4>
+                <p id="archLogs">0 logs loaded</p>
+            </div>
+            <div class="architecture-arrow">➜</div>
+
+            <div class="architecture-box clickable-module" data-module="parser" onclick="openModule('parser')">
+                <span>🔍</span>
+                <h4>Log Parser</h4>
+                <p id="archParser">0 entries parsed</p>
+            </div>
+            <div class="architecture-arrow">➜</div>
+
+            <div class="architecture-box clickable-module" data-module="ai" onclick="openModule('ai')">
+                <span>🤖</span>
+                <h4>AI Analysis</h4>
+                <p id="archAI">0 anomalies</p>
+            </div>
+            <div class="architecture-arrow">➜</div>
+
+            <div class="architecture-box clickable-module" data-module="rootcause" onclick="openModule('rootcause')">
+                <span>🧠</span>
+                <h4>Root Cause</h4>
+                <p id="archRoot">Awaiting analysis</p>
+            </div>
+            <div class="architecture-arrow">➜</div>
+
+            <div class="architecture-box clickable-module" data-module="incident" onclick="openModule('incident')">
+                <span>🚨</span>
+                <h4>Incident</h4>
+                <p id="archIncident">0 active signals</p>
+            </div>
+            <div class="architecture-arrow">➜</div>
+
+            <div class="architecture-box clickable-module" data-module="database" onclick="openModule('database')">
+                <span>🗄️</span>
+                <h4>Database</h4>
+                <p id="archDatabase">0 incidents stored</p>
+            </div>
+        </div>
+
+        <div class="architecture-result" id="architectureResult">
+            📊 <strong>AIOps Dashboard</strong> &nbsp; → &nbsp; Analytics • Alerts • Recommendations • Incident Management
+        </div>
+    </div>
+
+    <!-- MODULE MODAL -->
+    <div id="moduleModal" class="module-modal" onclick="if(event.target===this) closeModule()">
+        <div class="module-modal-content">
+            <button class="module-close" onclick="closeModule()">×</button>
+            <h2 id="moduleTitle">AIOps Module</h2>
+            <div id="moduleContent"></div>
+        </div>
+    </div>
+
+    {% if total_logs or source_file %}
+    <!-- KPI CARDS -->
+    <div class="row mt-4 g-3">
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-primary text-white metric-card" data-metric="total" onclick="openMetric('total')">
+                <div class="metric-icon">📚</div><h2 data-kpi="total">{{ total_logs|default(0) }}</h2><p>Total Logs</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-success text-white metric-card" data-metric="normal" onclick="openMetric('normal')">
+                <div class="metric-icon">✅</div><h2 data-kpi="normal">{{ normal|default(0) }}</h2><p>Normal</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-danger text-white metric-card" data-metric="anomalies" onclick="openMetric('anomalies')">
+                <div class="metric-icon">🧠</div><h2 data-kpi="anomalies">{{ anomalies|default(0) }}</h2><p>Anomalies</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-warning text-dark metric-card" data-metric="warnings" onclick="openMetric('warnings')">
+                <div class="metric-icon">⚠️</div><h2 data-kpi="warnings">{{ warning_logs|default(0) }}</h2><p>Warnings</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-dark text-white metric-card" data-metric="critical" onclick="openMetric('critical')">
+                <div class="metric-icon">🚨</div><h2 data-kpi="critical">{{ critical_logs|default(0) }}</h2><p>Critical</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card dashboard-card bg-info text-dark metric-card" data-metric="health" onclick="openMetric('health')">
+                <div class="metric-icon">💚</div><h2 data-kpi="health">{{ system_health|default(100) }}%</h2><p>System Health</p><span class="metric-hint">Click for details</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- METRIC DETAIL MODAL -->
+    <div id="metricModal" class="module-modal" onclick="if(event.target===this) closeMetric()">
+        <div class="module-modal-content metric-detail-modal">
+            <button class="module-close" onclick="closeMetric()">×</button>
+            <div class="metric-detail-icon" id="metricDetailIcon">📊</div>
+            <h2 id="metricDetailTitle">Metric Details</h2>
+            <div class="metric-detail-value" id="metricDetailValue">0</div>
+            <div class="detail-grid">
+                <div><span>What it means</span><p id="metricDefinition"></p></div>
+                <div><span>Current interpretation</span><p id="metricDetail"></p></div>
+                <div><span>Signal</span><p id="metricSignal"></p></div>
+                <div><span>What to do</span><p id="metricAction"></p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CHARTS -->
+    <div class="row mt-5 g-4">
+        <div class="col-lg-5">
+            <div class="chart-container chart-card">
+                <div class="card-heading"><div><h2>📊 Severity Distribution</h2><p>Current composition of the active log stream.</p></div><span class="live-chart-badge">LIVE</span></div>
+                <canvas id="severityChart"></canvas>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="chart-container chart-card">
+                <div class="card-heading"><div><h2>📈 Live Log Activity</h2><p>Trend of total, anomaly and error signals from the uploaded logs.</p></div><span id="trendLabel" class="trend-label">Waiting for data</span></div>
+                <canvas id="activityChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI INSIGHTS -->
+    <div class="ai-insights-grid mt-5">
+        <div class="ai-insight-card incident-summary-card">
+            <div class="ai-card-header"><span class="ai-card-icon">🚨</span><div><h3>AI Incident Summary</h3><span>Live incident intelligence</span></div></div>
+            <div class="ai-card-body"><p id="liveIncidentSummary">{{ incident_summary|default("Upload production logs to begin incident analysis.") }}</p></div>
+            <div class="ai-card-footer"><span>Risk score</span><strong id="liveRiskScore">{{ risk_score|default(0) }}/100</strong></div>
+        </div>
+
+        <div class="ai-insight-card root-cause-card">
+            <div class="ai-card-header"><span class="ai-card-icon">🧠</span><div><h3>Root Cause Analysis</h3><span>Pattern-based diagnosis</span></div></div>
+            <div class="ai-card-body"><div class="root-cause-highlight" id="liveRootCause">{{ root_cause|default("No root cause detected yet.") }}</div><ul id="liveSignals"><li>Waiting for live log analysis...</li></ul></div>
+        </div>
+
+        <div class="ai-insight-card recommendation-card">
+            <div class="ai-card-header"><span class="ai-card-icon">💡</span><div><h3>AI Recommendations</h3><span>Actionable next steps</span></div></div>
+            <div class="ai-card-body"><ul id="liveRecommendations"><li>Waiting for AI recommendations...</li></ul></div>
+        </div>
+    </div>
+
+    <!-- ANOMALY RESULTS -->
+    <div class="table-section mt-5" id="liveResultsSection">
+        <div class="table-title-row"><div><h2>🤖 AI Anomaly Detection Results</h2><p>Latest parsed events with model status and severity.</p></div><span id="resultsCount" class="table-count">0 records</span></div>
+        <div class="table-responsive attractive-table-wrap">
+            <table class="table attractive-table" id="liveResultsTable">
+                <thead><tr><th>Timestamp</th><th>Level</th><th>Severity</th><th>Message</th><th>Confidence</th><th>Explanation<th>Status</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- RECENT INCIDENTS -->
+    <div class="table-section mt-5" id="recentIncidentsSection">
+        <div class="table-title-row"><div><h2>🕒 Recent Incidents</h2><p>Newest incidents generated from the live log stream.</p></div><span id="recentIncidentCount" class="table-count">0 incidents</span></div>
+        <div class="table-responsive attractive-table-wrap">
+            <table class="table attractive-table incident-table" id="recentIncidentTable">
+                <thead><tr><th>Incident ID</th><th>Severity</th><th>Status</th><th>Risk</th><th>Root Cause</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- INCIDENT MANAGEMENT -->
+    <div class="table-section mt-5" id="liveIncidentsSection">
+        <div class="table-title-row"><div><h2>🚨 Incident Management</h2><p>Operational record of incidents, causes and recommended actions.</p></div><a href="/incidents" class="btn btn-outline-light btn-sm">Open Full View</a></div>
+        <div class="table-responsive attractive-table-wrap">
+            <table class="table attractive-table management-table" id="liveIncidentTable">
+                <thead><tr><th>Incident ID</th><th>Timestamp</th><th>Server</th><th>Severity</th><th>Status</th><th>Risk</th><th>Root Cause</th><th>Recommendation</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+let latestLiveData = {
+    total_logs: {{ total_logs|default(0) }},
+    anomalies: {{ anomalies|default(0) }},
+    normal: {{ normal|default(0) }},
+    warning_logs: {{ warning_logs|default(0) }},
+    critical_logs: {{ critical_logs|default(0) }},
+    system_health: {{ system_health|default(100) }},
+    risk_score: {{ risk_score|default(0) }},
+    metric_details: {{ (metric_details|default({}))|tojson }},
+    trend: {{ (trend|default([]))|tojson }},
+    rows: {{ (rows|default([]))|tojson }},
+    incidents: []
+};
+
+const metricIcons = { total:'📚', normal:'✅', anomalies:'🧠', warnings:'⚠️', critical:'🚨', health:'💚' };
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+}
+
+function openMetric(key) {
+    const detail = latestLiveData.metric_details?.[key];
+    if (!detail) return;
+    document.getElementById('metricDetailIcon').textContent = metricIcons[key] || '📊';
+    document.getElementById('metricDetailTitle').textContent = detail.title;
+    document.getElementById('metricDetailValue').textContent = detail.value + (key === 'health' ? '%' : '');
+    document.getElementById('metricDefinition').textContent = detail.definition;
+    document.getElementById('metricDetail').textContent = detail.detail;
+    document.getElementById('metricSignal').textContent = detail.signal;
+    document.getElementById('metricAction').textContent = detail.action;
+    document.getElementById('metricModal').style.display = 'flex';
+}
+
+function closeMetric() { document.getElementById('metricModal').style.display = 'none'; }
+function closeModule() { document.getElementById('moduleModal').style.display = 'none'; }
+
+function moduleMarkup(module, data) {
+    const incidents = data.incidents || [];
+    const signalCount = data.anomalies + data.warning_logs + data.critical_logs + data.error_logs;
+    const root = escapeHtml(data.root_cause || 'No root cause detected yet.');
+    const summary = escapeHtml(data.incident_summary || 'No incident summary available.');
+
+    const content = {
+        logs: `<div class="module-visual"><div class="visual-icon">📄</div><h3>Production Log Input</h3><p>The uploaded file is copied into the live stream as <strong>active.log</strong>. New lines appended to it are continuously analysed.</p><div class="visual-flow"><span>📄 ${data.total_logs} logs</span><b>→</b><span>🔍 parser</span><b>→</b><span>🤖 AI</span></div></div>`,
+        parser: `<div class="module-visual"><div class="visual-icon">🔍</div><h3>Automated Log Parsing</h3><p>The parser extracts timestamps, levels and messages from the uploaded stream.</p><div class="module-stat"><span>Parsed entries</span><strong>${data.total_logs}</strong></div><div class="module-stat"><span>Warnings</span><strong>${data.warning_logs}</strong></div><div class="module-stat"><span>Errors</span><strong>${data.error_logs}</strong></div></div>`,
+        ai: `<div class="module-visual"><div class="visual-icon">🤖</div><h3>AI Anomaly Detection</h3><div class="module-stat"><span>Normal</span><strong>${data.normal}</strong></div><div class="module-stat"><span>Anomalies</span><strong>${data.anomalies}</strong></div><div class="module-stat"><span>Critical</span><strong>${data.critical_logs}</strong></div><p>Isolation Forest evaluates the message patterns in the current uploaded stream and updates whenever the file changes.</p></div>`,
+        rootcause: `<div class="module-visual"><div class="visual-icon">🧠</div><h3>AI Root Cause Analysis</h3><div class="root-flow"><span>📊 Signals</span><b>→</b><span>🔎 Pattern matching</span><b>→</b><span>🧠 Root cause</span></div><div class="root-result"><strong>Current diagnosis</strong><p>${root}</p><strong>Incident summary</strong><p>${summary}</p></div></div>`,
+        incident: `<div class="module-visual"><div class="visual-icon">🚨</div><h3>Automated Incident Generation</h3><div class="module-stat"><span>Current risk</span><strong>${data.risk_score}/100</strong></div><div class="module-stat"><span>Active signals</span><strong>${signalCount}</strong></div><p>New file changes that contain meaningful error, critical or anomaly signals can create a deduplicated incident record.</p><a href="/incidents" class="btn btn-danger">Open Incident Management</a></div>`,
+        database: `<div class="module-visual"><div class="visual-icon">🗄️</div><h3>Incident Storage</h3><div class="database-flow"><span>🤖 AI</span><b>→</b><span>🚨 Incident</span><b>→</b><span>🗄️ SQLite</span></div><div class="module-stat"><span>Stored incidents</span><strong>${incidents.length}</strong></div><p>Incident ID, severity, risk score, root cause and recommendations are stored for traceability.</p></div>`
+    };
+    return content[module] || '';
+}
+
+function openModule(module) {
+    document.getElementById('moduleTitle').textContent = module === 'logs' ? '📄 Production Logs' :
+        module === 'parser' ? '🔍 Log Parser' : module === 'ai' ? '🤖 AI Analysis' :
+        module === 'rootcause' ? '🧠 Root Cause Analysis' : module === 'incident' ? '🚨 Incident Management' : '🗄️ Incident Database';
+    document.getElementById('moduleContent').innerHTML = moduleMarkup(module, latestLiveData);
+    document.getElementById('moduleModal').style.display = 'flex';
+}
+
+const severityCtx = document.getElementById('severityChart');
+const severityChart = severityCtx ? new Chart(severityCtx, {
+    type: 'doughnut',
+    data: { labels: ['Normal', 'AI Anomalies', 'Warnings', 'Errors', 'Critical'], datasets: [{ data: [latestLiveData.normal, latestLiveData.anomalies, latestLiveData.warning_logs, latestLiveData.error_logs || 0, latestLiveData.critical_logs], backgroundColor: ['#00ff99','#ff4d4d','#ffcc00','#ff8a65','#111111'], borderWidth: 0 }] },
+    options: { responsive:true, cutout:'64%', plugins:{ legend:{ position:'bottom', labels:{ color:'#fff', padding:18, usePointStyle:true } } } }
+}) : null;
+
+const activityCtx = document.getElementById('activityChart');
+const activityChart = activityCtx ? new Chart(activityCtx, {
+    type: 'line',
+    data: { labels: [], datasets: [
+        { label:'Total logs', data:[], borderColor:'#60a5fa', backgroundColor:'rgba(96,165,250,.12)', tension:.35, fill:true },
+        { label:'Anomalies', data:[], borderColor:'#ff4d4d', backgroundColor:'rgba(255,77,77,.08)', tension:.35 },
+        { label:'Errors', data:[], borderColor:'#ffcc00', backgroundColor:'rgba(255,204,0,.08)', tension:.35 }
+    ]},
+    options: { responsive:true, interaction:{mode:'index', intersect:false}, plugins:{legend:{labels:{color:'#fff',usePointStyle:true}}}, scales:{x:{ticks:{color:'#d7e9ff'},grid:{color:'rgba(255,255,255,.08)'}},y:{beginAtZero:true,ticks:{color:'#d7e9ff'},grid:{color:'rgba(255,255,255,.08)'}}} }
+}) : null;
+
+function updateCharts(data) {
+    if (severityChart) {
+        severityChart.data.datasets[0].data = [data.normal, data.anomalies, data.warning_logs, data.error_logs || 0, data.critical_logs];
+        severityChart.update('none');
+    }
+    if (activityChart) {
+        const trend = data.trend || [];
+        activityChart.data.labels = trend.map(x => x.label);
+        activityChart.data.datasets[0].data = trend.map(x => x.total);
+        activityChart.data.datasets[1].data = trend.map(x => x.anomalies);
+        activityChart.data.datasets[2].data = trend.map(x => x.errors);
+        activityChart.update('none');
+        document.getElementById('trendLabel').textContent = trend.length ? `${trend.length} live points` : 'Waiting for data';
+    }
+}
+
+function badge(value, kind) {
+    const cls = String(value || '').toLowerCase().replaceAll(' ', '-');
+    return `<span class="status-badge ${kind || cls}">${escapeHtml(value)}</span>`;
+}
+
+function updateLiveRows(rows) {
+
+    const tbody =
+        document.querySelector(
+            '#liveResultsTable tbody'
+        );
+
+    if (!tbody) return;
+
+
+    tbody.innerHTML =
+        (rows || [])
+        .slice()
+        .reverse()
+        .map(row => `
+
+            <tr>
+
+                <td class="muted-cell">
+                    ${escapeHtml(
+                        row.Timestamp || '—'
+                    )}
+                </td>
+
+                <td>
+                    ${badge(
+                        row.Level,
+                        String(
+                            row.Level
+                        ).toLowerCase()
+                    )}
+                </td>
+
+                <td>
+                    ${badge(
+                        row.Severity,
+                        String(
+                            row.Severity
+                        ).toLowerCase()
+                    )}
+                </td>
+
+                <td class="message-cell">
+                    ${escapeHtml(
+                        row.Message
+                    )}
+                </td>
+
+                <td>
+
+                    <div class="confidence-wrapper">
+
+                        <strong>
+                            ${escapeHtml(
+                                row.Confidence || 0
+                            )}%
+                        </strong>
+
+                        <div
+                            class="confidence-bar"
+                        >
+
+                            <span
+                                style="
+                                    width:${Math.min(
+                                        100,
+                                        Number(
+                                            row.Confidence || 0
+                                        )
+                                    )}%
+                                "
+                            ></span>
+
+                        </div>
+
+                    </div>
+
+                </td>
+
+                <td class="message-cell">
+
+                    ${escapeHtml(
+                        row.Explanation ||
+                        'No additional explanation.'
+                    )}
+
+                </td>
+
+                <td>
+
+                    ${badge(
+                        row.Status,
+                        String(
+                            row.Status
+                        ).toLowerCase()
+                    )}
+
+                </td>
+
+            </tr>
+
+        `)
+        .join('');
+
+
+    const count =
+        document.getElementById(
+            'resultsCount'
+        );
+
+    if (count) {
+
+        count.textContent =
+            `${(rows || []).length} latest records`;
+
+    }
+}
+
+function updateIncidentTables(incidents) {
+    const list = incidents || [];
+    const recentBody = document.querySelector('#recentIncidentTable tbody');
+    const manageBody = document.querySelector('#liveIncidentTable tbody');
+
+    if (recentBody) {
+        recentBody.innerHTML = list.slice(0, 8).map(i => `
+            <tr><td class="incident-id">${escapeHtml(i.incident_id)}</td><td>${badge(i.severity)}</td><td>${badge(i.status)}</td><td><span class="risk-pill">${escapeHtml(i.risk_score)}</span></td><td class="message-cell">${escapeHtml(i.root_cause)}</td></tr>`).join('');
+    }
+    if (manageBody) {
+        manageBody.innerHTML = list.slice(0, 20).map(i => `
+            <tr><td class="incident-id">${escapeHtml(i.incident_id)}</td><td class="muted-cell">${escapeHtml(i.timestamp)}</td><td>${escapeHtml(i.server)}</td><td>${badge(i.severity)}</td><td>${badge(i.status)}</td><td><span class="risk-pill">${escapeHtml(i.risk_score)}</span></td><td class="message-cell">${escapeHtml(i.root_cause)}</td><td class="message-cell">${escapeHtml(i.recommendation)}</td></tr>`).join('');
+    }
+    document.getElementById('recentIncidentCount').textContent = `${Math.min(list.length, 8)} recent incidents`;
+}
+
+function updateArchitecture(data) {
+    const incidentCount = (data.incidents || []).length;
+    document.getElementById('archLogs').textContent = `${data.total_logs} logs loaded`;
+    document.getElementById('archParser').textContent = `${data.total_logs} entries parsed`;
+    document.getElementById('archAI').textContent = `${data.anomalies} anomalies detected`;
+    document.getElementById('archRoot').textContent = data.total_logs ? 'Diagnosis updated' : 'Awaiting analysis';
+    document.getElementById('archIncident').textContent = `${data.anomalies + data.critical_logs + data.error_logs} active signals`;
+    document.getElementById('archDatabase').textContent = `${incidentCount} incidents stored`;
+    document.getElementById('architectureStatus').textContent = data.total_logs ? `Live • ${data.total_logs} logs analysed` : 'Waiting for logs';
+    document.getElementById('architectureResult').innerHTML = data.total_logs
+        ? `📊 <strong>AIOps Dashboard</strong> &nbsp; → &nbsp; <span>${data.normal} normal</span> • <span>${data.anomalies} anomalies</span> • <span>${data.critical_logs} critical</span> • <span>${data.system_health}% health</span>`
+        : `📊 <strong>AIOps Dashboard</strong> &nbsp; → &nbsp; Upload logs to activate live analytics`;
+}
+
+async function updateLiveAnalysis() {
+    try {
+        const response = await fetch('/api/live-analysis', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Live API unavailable');
+        const data = await response.json();
+        latestLiveData = data;
+
+        const set = (key, value) => { const el = document.querySelector(`[data-kpi="${key}"]`); if (el) el.textContent = value; };
+        set('total', data.total_logs);
+        set('normal', data.normal);
+        set('anomalies', data.anomalies);
+        set('warnings', data.warning_logs);
+        set('critical', data.critical_logs);
+        set('health', `${data.system_health}%`);
+
+        document.getElementById('liveRootCause').textContent = data.root_cause;
+        document.getElementById('liveIncidentSummary').textContent = data.incident_summary;
+        document.getElementById('liveRiskScore').textContent = `${data.risk_score}/100`;
+
+        const signals = document.getElementById('liveSignals');
+        const signalItems = [];
+        if (data.anomalies) signalItems.push(`${data.anomalies} AI anomaly signal(s) are present in the current stream.`);
+        if (data.error_logs) signalItems.push(`${data.error_logs} error-level event(s) require attention.`);
+        if (data.warning_logs) signalItems.push(`${data.warning_logs} warning-level event(s) are being monitored.`);
+        if (data.critical_logs) signalItems.push(`${data.critical_logs} critical event(s) require highest priority.`);
+        if (!signalItems.length) signalItems.push('No elevated error, warning or anomaly signals are currently present.');
+        signals.innerHTML = signalItems.map(x => `<li>${escapeHtml(x)}</li>`).join('');
+
+        document.getElementById('liveRecommendations').innerHTML = (data.recommendations || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+        updateLiveRows(data.rows);
+        updateIncidentTables(data.incidents);
+        updateArchitecture(data);
+        updateCharts(data);
+
+        const status = document.getElementById('liveStatus');
+        const suffix = data.new_logs > 0 ? ` • +${data.new_logs} new log(s)` : '';
+        status.textContent = `Live monitoring active • ${data.total_logs} logs • updated ${data.updated_at}${suffix}`;
+
+        const dot = document.getElementById('liveDot');
+        const pulse = document.getElementById('architecturePulse');
+        if (data.updated) {
+            dot?.classList.add('live-dot-change');
+            pulse?.classList.add('architecture-pulse-change');
+            setTimeout(() => dot?.classList.remove('live-dot-change'), 800);
+            setTimeout(() => pulse?.classList.remove('architecture-pulse-change'), 800);
+        }
+    } catch (error) {
+        document.getElementById('liveStatus').textContent = 'Waiting for the active log file...';
+        document.getElementById('architectureStatus').textContent = 'Live API reconnecting...';
+    }
+}
+
+setInterval(updateLiveAnalysis, {{ (poll_interval|default(1)) * 1000 }});
+updateLiveAnalysis();
+async function toggleDemoMode() {
+
+    try {
+
+        const response =
+            await fetch(
+                '/api/demo/toggle',
+                {
+                    method: 'POST'
+                }
+            );
+
+        const data =
+            await response.json();
+
+
+        const button =
+            document.getElementById(
+                'demoButton'
+            );
+
+        const status =
+            document.getElementById(
+                'demoStatus'
+            );
+
+
+        if (data.demo_mode) {
+
+            button.textContent =
+                '⏹️ Stop Demo / Simulation';
+
+            status.textContent =
+                '🟢 Demo mode is running — generating live logs';
+
+        } else {
+
+            button.textContent =
+                '▶️ Start Demo / Simulation';
+
+            status.textContent =
+                'Demo mode is OFF';
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            'Demo mode error:',
+            error
+        );
+
+    }
+}
+</script>
+</body>
+</html>
